@@ -225,5 +225,12 @@ Use these to integrate the Truth Network with any frontend or backend:
 audit by: vtscc.org
 Thank you to all our contributors!  
 
+## License
+
+Copyright 2025-2026 Vermont Secure Computing.
+
+Truth Network is licensed under the Apache License 2.0.
+See the [LICENSE](LICENSE) file for details.
+
 
 
