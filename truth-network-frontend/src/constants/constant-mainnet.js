@@ -28,7 +28,7 @@ export const resetRpcUrl = () => {
 
 export const FEE_RECEIVER = new PublicKey("CQaZgx5jqQrz7c8shCG3vJLiiPGPrawSGhvkgXtGyxL");
 
-export const PROGRAM_ID = new PublicKey("FFL71XjBkjq5gce7EtpB7Wa5p8qnRNueLKSzM4tkEMoc");
+export const PROGRAM_ID = new PublicKey("A1TH3GZoz6QV4wPECMH2r3tnV3wEWvEtwZwGnfP3U6RX");
 
 export const getExplorerTxUrl = (tx) =>
   `https://explorer.solana.com/tx/${tx}?cluster=mainnet-beta`;
