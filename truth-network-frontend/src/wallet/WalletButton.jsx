@@ -206,19 +206,23 @@ export default function WalletButton() {
       {connected && showMenu && (
         <div
           className="
-                        absolute right-0 top-full mt-2
-                        w-52 bg-[#171923]
-                        rounded-xl shadow-xl
-                        p-2 z-50 text-white
-                    "
+            absolute right-0 top-full mt-2
+            w-52 bg-[#171923]
+            rounded-xl shadow-xl
+            border border-gray-700
+            p-2 z-50 text-white
+          "
         >
           <button
             onClick={copyAddress}
             className="
-                            flex items-center gap-2
-                            w-full px-3 py-3
-                            hover:bg-[#303849] rounded-lg
-                        "
+              flex items-center gap-2
+              w-full px-3 py-3
+              !bg-transparent !text-white
+              hover:!bg-[#303849]
+              rounded-lg text-left
+              transition-colors
+            "
           >
             <Copy size={16} />
             Copy Address
@@ -230,10 +234,13 @@ export default function WalletButton() {
               setShowModal(true);
             }}
             className="
-                            flex items-center gap-2
-                            w-full px-3 py-3
-                            hover:bg-[#303849] rounded-lg
-                        "
+              flex items-center gap-2
+              w-full px-3 py-3
+              !bg-transparent !text-white
+              hover:!bg-[#303849]
+              rounded-lg text-left
+              transition-colors
+            "
           >
             <Wallet size={16} />
             Change Wallet
@@ -242,11 +249,13 @@ export default function WalletButton() {
           <button
             onClick={handleDisconnect}
             className="
-                            flex items-center gap-2
-                            w-full px-3 py-3
-                            hover:bg-[#303849] rounded-lg
-                            text-red-400
-                        "
+              flex items-center gap-2
+              w-full px-3 py-3
+              !bg-transparent !text-red-400
+              hover:!bg-[#303849]
+              rounded-lg text-left
+              transition-colors
+            "
           >
             <LogOut size={16} />
             Disconnect

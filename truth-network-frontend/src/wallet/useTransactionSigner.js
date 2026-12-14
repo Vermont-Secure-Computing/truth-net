@@ -202,13 +202,16 @@ function validateWalletTransaction(original, signed) {
     );
   }
 
-  console.info("Wallet transaction validated", {
-    additionalInstructions: budgetInstructions.length + lighthouseInstructions.length,
-    lighthouseInstructions: lighthouseInstructions.length,
-    computeUnitLimit,
-    computeUnitPrice: price.toString(),
-    priorityFeeLamports: priorityFee.toString(),
-  });
+  if (import.meta.env.DEV) {
+    console.info("Wallet transaction validated", {
+      additionalInstructions:
+        budgetInstructions.length + lighthouseInstructions.length,
+      lighthouseInstructions: lighthouseInstructions.length,
+      computeUnitLimit,
+      computeUnitPrice: price.toString(),
+      priorityFeeLamports: priorityFee.toString(),
+    });
+  }
 }
 
 export function useTransactionSigner({
