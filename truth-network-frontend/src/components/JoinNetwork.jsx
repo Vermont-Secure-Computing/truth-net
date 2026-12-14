@@ -1,3 +1,5 @@
+import TransactionConfirmModal from "../wallet/TransactionConfirmModal";
+import { useTransactionSigner } from "../wallet/useTransactionSigner";
 import React, { useState, useEffect, useMemo } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -11,10 +13,11 @@ import { confirmTransactionOnAllRpcs } from "../utils/confirmWithFallback";
 const { PROGRAM_ID, getWorkingRpcUrl, getExplorerTxUrl } = getConstants();
 
 const JoinNetwork = ({ compact = false, updateIsMember }) => {
-  const { publicKey, signTransaction } = useWallet();
+  const { publicKey, signTransaction, wallet: connectedWallet } = useWallet();
   const [loading, setLoading] = useState(false);
   const [isMember, setIsMember] = useState(false);
   const [connection, setConnection] = useState(null);
+    const signer = useTransactionSigner({ connection, publicKey, signTransaction });
   const [providerCount, setProviderCount] = useState(0);
   const [statePDA] = useState(() =>
     PublicKey.findProgramAddressSync([Buffer.from("global_state")], PROGRAM_ID)[0]
@@ -24,7 +27,7 @@ const JoinNetwork = ({ compact = false, updateIsMember }) => {
   const { truthNetworkIDL } = getIdls();
   const wallet = { publicKey, signTransaction };
   const provider = useMemo(() => {
-    if (!connection || !publicKey || !signTransaction) return null;
+    if (!connection || !publicKey) return null;
     return new AnchorProvider(connection, { publicKey, signTransaction }, { preflightCommitment: "processed" });
   }, [connection, publicKey, signTransaction]);
   
@@ -175,12 +178,9 @@ const JoinNetwork = ({ compact = false, updateIsMember }) => {
 
       tx.add(joinNetworkIx);
 
-      const latestBlockhash = await connection.getLatestBlockhash();
-      tx.recentBlockhash = latestBlockhash.blockhash;
-      tx.feePayer = publicKey;
 
-      const signedTx = await signTransaction(tx);
-      const sig = await connection.sendRawTransaction(signedTx.serialize());
+      const raw = await signer.prepare(tx, "Join Network");
+      const sig = await connection.sendRawTransaction(raw);
   
       const confirmed = await confirmTransactionOnAllRpcs(sig);
   
@@ -219,6 +219,7 @@ const JoinNetwork = ({ compact = false, updateIsMember }) => {
       await fetchMembership();
       await fetchState();
     } catch (error) {
+          if (error?.message === "Signing cancelled") return;
       console.error("Join network error:", error);
     
       let readable = "Unexpected error occurred";
@@ -287,11 +288,9 @@ const JoinNetwork = ({ compact = false, updateIsMember }) => {
         })
         .transaction();
   
-      tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-      tx.feePayer = publicKey;
   
-      const signedTx = await signTransaction(tx);
-      const sig = await connection.sendRawTransaction(signedTx.serialize());
+      const raw = await signer.prepare(tx, "Leave Network");
+      const sig = await connection.sendRawTransaction(raw);
   
       const confirmed = await confirmTransactionOnAllRpcs(sig);
   
@@ -329,6 +328,7 @@ const JoinNetwork = ({ compact = false, updateIsMember }) => {
   
       await fetchMembership();
     } catch (error) {
+          if (error?.message === "Signing cancelled") return;
       console.error("Failed to leave network:", error);
     
       // Map of known error substrings → friendly messages
@@ -418,6 +418,13 @@ const JoinNetwork = ({ compact = false, updateIsMember }) => {
 
   return (
     <>
+        {signer.request && <TransactionConfirmModal
+            request={signer.request}
+            walletName={connectedWallet?.adapter?.name}
+            onAccept={signer.accept}
+            onRefresh={signer.refresh}
+            onCancel={signer.cancel}
+        />}
       {compact ? (
         renderButton()
       ) : (

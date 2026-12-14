@@ -1,7 +1,7 @@
 // Updated App.jsx
 import React, { useState, useEffect, useMemo } from "react";
 import { Routes, Route, useNavigate } from "react-router-dom";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import WalletButton from "./wallet/WalletButton";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { Connection } from "@solana/web3.js";
 import { AnchorProvider, Program, web3 } from "@coral-xyz/anchor";
@@ -223,7 +223,7 @@ const App = () => {
             </div>
 
 
-              <WalletMultiButton className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md" />
+              <WalletButton className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md" />
             </nav>
   
             <div className="md:hidden">
@@ -310,7 +310,7 @@ const App = () => {
                 </div>
 
                 <div className="pt-2">
-                  <WalletMultiButton className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-md" />
+                  <WalletButton className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-md" />
                 </div>
               </div>
             )}

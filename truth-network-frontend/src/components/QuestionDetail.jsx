@@ -1,3 +1,5 @@
+import TransactionConfirmModal from "../wallet/TransactionConfirmModal";
+import { useTransactionSigner } from "../wallet/useTransactionSigner";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { PublicKey } from "@solana/web3.js";
@@ -16,7 +18,7 @@ const { PROGRAM_ID, getWorkingRpcUrl, getExplorerTxUrl, FEE_RECEIVER } = getCons
 
 const QuestionDetail = () => {
     const { id } = useParams();
-    const { publicKey, signTransaction, signAllTransactions } = useWallet();
+    const { publicKey, signTransaction, signAllTransactions, wallet: connectedWallet } = useWallet();
     const [question, setQuestion] = useState(null);
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
@@ -32,6 +34,7 @@ const QuestionDetail = () => {
     const [reclaiming, setReclaiming] = useState(false);
     const [snapshotTriggered, setSnapshotTriggered] = useState(false);
     const [connection, setConnection] = useState(null);
+    const signer = useTransactionSigner({ connection, publicKey, signTransaction });
     // const [program, setProgram] = useState(null);
     const { truthNetworkIDL } = getIdls();
     const wallet = { publicKey, signTransaction, signAllTransactions };
@@ -273,17 +276,11 @@ const QuestionDetail = () => {
           const tx = new web3.Transaction();
           tx.add(claimRewardTx);
 
-          const latestBlockHash = await connection.getLatestBlockhash("confirmed");
-
-          // Add blockhash + fee payer
-          tx.recentBlockhash = latestBlockHash.blockhash;
-          tx.feePayer = publicKey;
 
           console.log("Sending claim reward transaction with 1 instruction");
       
-          // One wallet confirmation
-          const signedTx = await signTransaction(tx);
-          sig = await connection.sendRawTransaction(signedTx.serialize(), {
+          const raw = await signer.prepare(tx, "Claim Reward");
+          sig = await connection.sendRawTransaction(raw, {
             skipPreflight: false,
             maxRetries: 3,
           });
@@ -323,6 +320,8 @@ const QuestionDetail = () => {
             );
           }
 
+          if (!confirmed) return;
+
           // Update local state
           setUserVoterRecord((prev) => ({
             ...prev,
@@ -336,6 +335,7 @@ const QuestionDetail = () => {
           // Refresh
           await fetchQuestion();
         } catch (error) {
+          if (error?.message === "Signing cancelled") return;
           console.error("Claim error:", error);
       
           const errorMsg = error?.message || "";
@@ -410,15 +410,10 @@ const QuestionDetail = () => {
             })
             .transaction();
       
-          // Add blockhash + fee payer
-          tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-          tx.feePayer = publicKey;
-      
-          // Sign with wallet
-          const signedTx = await signTransaction(tx);
+          const raw = await signer.prepare(tx, "Delete Question");
       
           // Send
-          sig = await connection.sendRawTransaction(signedTx.serialize());
+          sig = await connection.sendRawTransaction(raw);
       
           // Confirm using universal util
           const confirmed = await confirmTransactionOnAllRpcs(sig);
@@ -459,6 +454,7 @@ const QuestionDetail = () => {
             );
           }
         } catch (error) {
+          if (error?.message === "Signing cancelled") return;
           console.error("Delete failed:", error);
         
           // Map of known error substrings → friendly messages
@@ -548,13 +544,8 @@ const QuestionDetail = () => {
             })
             .transaction();
       
-          // Add blockhash + fee payer
-          tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-          tx.feePayer = publicKey;
-      
-          // Sign & send
-          const signedTx = await signTransaction(tx);
-          sig = await connection.sendRawTransaction(signedTx.serialize());
+          const raw = await signer.prepare(tx, "Drain Unclaimed Reward");
+          sig = await connection.sendRawTransaction(raw);
       
           // Confirm
           const confirmed = await confirmTransactionOnAllRpcs(sig);
@@ -593,6 +584,7 @@ const QuestionDetail = () => {
             );
           }
         } catch (error) {
+          if (error?.message === "Signing cancelled") return;
           console.error("Drain reward failed:", error);
         
           // Map of known error substrings → user-friendly messages
@@ -691,13 +683,8 @@ const QuestionDetail = () => {
             })
             .transaction();
       
-          // Add blockhash + fee payer
-          tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-          tx.feePayer = publicKey;
-      
-          // Sign & send
-          const signedTx = await signTransaction(tx);
-          sig = await connection.sendRawTransaction(signedTx.serialize());
+          const raw = await signer.prepare(tx, "Reclaim Rent");
+          sig = await connection.sendRawTransaction(raw);
       
           // Confirm
           const confirmed = await confirmTransactionOnAllRpcs(sig);
@@ -739,6 +726,7 @@ const QuestionDetail = () => {
             fetchQuestion();
           }, 500);
         } catch (error) {
+          if (error?.message === "Signing cancelled") return;
           console.error("Reclaim failed:", error);
         
           // Map of known error substrings → friendly messages
@@ -824,6 +812,13 @@ const QuestionDetail = () => {
     
     return (
         <div className="container mx-auto px-6 py-6 flex justify-center">
+        {signer.request && <TransactionConfirmModal
+            request={signer.request}
+            walletName={connectedWallet?.adapter?.name}
+            onAccept={signer.accept}
+            onRefresh={signer.refresh}
+            onCancel={signer.cancel}
+        />}
             <div className="bg-white shadow-lg rounded-lg p-6 border border-gray-200 max-w-lg w-full text-center">
                 <h2 className="text-2xl font-bold mb-4">{question.questionText}</h2>
                 <p className="text-gray-700"><strong>Reward:</strong> {displayReward} SOL</p>

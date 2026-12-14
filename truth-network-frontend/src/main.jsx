@@ -1,35 +1,26 @@
-import React, { useMemo } from "react";
+import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
-import { WalletModalProvider, WalletMultiButton } from "@solana/wallet-adapter-react-ui";
-import { PhantomWalletAdapter, SolflareWalletAdapter } from "@solana/wallet-adapter-wallets";
-import { clusterApiUrl } from "@solana/web3.js";
-import { Buffer } from 'buffer';
+import { Buffer } from "buffer";
+
 import App from "./App";
+import SolanaWalletProviders from "./wallet/SolanaWalletProviders";
+
 import "@solana/wallet-adapter-react-ui/styles.css";
-import './index.css';
-import { getConstants } from "./constants";
+import "./index.css";
 
 window.Buffer = Buffer;
 
-
 const Root = () => {
-    const constants = getConstants();
-    const endpoint = constants.DEFAULT_RPC_URL;
-    const wallets = useMemo(() => [new PhantomWalletAdapter(), new SolflareWalletAdapter()], []);
-
     return (
-        <ConnectionProvider endpoint={endpoint}>
-            <WalletProvider wallets={wallets} autoConnect>
-                <WalletModalProvider>
-                    <BrowserRouter>
-                        <App />
-                    </BrowserRouter>
-                </WalletModalProvider>
-            </WalletProvider>
-        </ConnectionProvider>
+        <BrowserRouter>
+            <SolanaWalletProviders>
+                <App />
+            </SolanaWalletProviders>
+        </BrowserRouter>
     );
 };
 
-ReactDOM.createRoot(document.getElementById("root")).render(<Root />);
+ReactDOM.createRoot(
+    document.getElementById("root")
+).render(<Root />);

@@ -1,3 +1,5 @@
+import TransactionConfirmModal from "../wallet/TransactionConfirmModal";
+import { useTransactionSigner } from "../wallet/useTransactionSigner";
 import React, { useState, useMemo, useEffect } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -14,7 +16,7 @@ import { confirmTransactionOnAllRpcs } from "../utils/confirmWithFallback";
 const { PROGRAM_ID, getWorkingRpcUrl, getExplorerTxUrl } = getConstants();
 
 const QuestionForm = ({ triggerRefresh, onClose }) => {
-  const { publicKey, signTransaction, signAllTransactions } = useWallet();
+  const { publicKey, signTransaction, signAllTransactions, wallet: connectedWallet } = useWallet();
   const [questionText, setQuestionText] = useState("");
   const [reward, setReward] = useState("");
   const [commitEndTime, setCommitEndTime] = useState(null);
@@ -22,6 +24,7 @@ const QuestionForm = ({ triggerRefresh, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [connection, setConnection] = useState(null);
+    const signer = useTransactionSigner({ connection, publicKey, signTransaction });
   const [rpcUrl, setRpcUrl] = useState(null);
 
   const { truthNetworkIDL } = getIdls();
@@ -147,20 +150,21 @@ const QuestionForm = ({ triggerRefresh, onClose }) => {
         tx.add(ix);
       }
 
-      const latestBlockHash = await connection.getLatestBlockhash("confirmed");
 
-      tx.recentBlockhash = latestBlockHash.blockhash;
-      tx.feePayer = publicKey;
 
       console.log(`Sending one transaction containing ${instructions.length} instruction(s)`);
 
-      const signedTx = await signTransaction(tx);
-      sig = await connection.sendRawTransaction(signedTx.serialize(), {
+      const raw = await signer.prepare(tx, "Create Question");
+      sig = await connection.sendRawTransaction(raw, {
         skipPreflight: false,
         maxRetries: 3,
       });
 
-      await confirmTransactionOnAllRpcs(sig);
+      const confirmed = await confirmTransactionOnAllRpcs(sig);
+      if (!confirmed) {
+        toast.warn(`Transaction submitted but not confirmed. Check Explorer: ${getExplorerTxUrl(sig)}`, { position: "top-center", autoClose: 8000 });
+        return;
+      }
 
       toast.success(
         <div>
@@ -187,6 +191,7 @@ const QuestionForm = ({ triggerRefresh, onClose }) => {
       onClose?.();
       navigate("/");
     } catch (error) {
+          if (error?.message === "Signing cancelled") return;
       console.error("Create question error:", error);
 
       const createErrorMap = {
@@ -270,6 +275,13 @@ const QuestionForm = ({ triggerRefresh, onClose }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-6">
+        {signer.request && <TransactionConfirmModal
+            request={signer.request}
+            walletName={connectedWallet?.adapter?.name}
+            onAccept={signer.accept}
+            onRefresh={signer.refresh}
+            onCancel={signer.cancel}
+        />}
       <div className="flex flex-col gap-4">
         {/* Inputs … */}
         <div className="flex flex-col gap-4">
