@@ -10,24 +10,21 @@ const { getExplorerTxUrl } = getConstants();
  * @param {object} wallet - wallet from useWallet()
  * @param {Transaction} tx - Anchor/solana Transaction
  * @param {string} successMsg
+ * @param {object} signer - useTransactionSigner instance with mounted confirmation modal
+ * @param {string} action - confirmation label
  */
-export async function sendTxWithToasts(connection, wallet, tx, successMsg) {
+export async function sendTxWithToasts(connection, wallet, tx, successMsg, signer, action = "Submit Transaction") {
   if (!wallet || !wallet.publicKey) {
     toast.error("⚠ Wallet not connected");
     throw new Error("Wallet not connected");
   }
-  if (typeof wallet.signTransaction !== "function") {
-    toast.error("⚠ This wallet cannot sign transactions");
-    throw new Error("Wallet does not support signing");
+  if (typeof signer?.prepare !== "function") {
+    throw new Error("Transaction confirmation signer is required");
   }
 
   try {
-    // Always fetch a fresh blockhash
-    tx.recentBlockhash = (await connection.getLatestBlockhash("finalized")).blockhash;
-    tx.feePayer = wallet.publicKey;
-
-    const signedTx = await wallet.signTransaction(tx);
-    const sig = await connection.sendRawTransaction(signedTx.serialize());
+    const raw = await signer.prepare(tx, action);
+    const sig = await connection.sendRawTransaction(raw);
 
     toast.info(
       <div>
@@ -80,6 +77,7 @@ export async function sendTxWithToasts(connection, wallet, tx, successMsg) {
 
     return sig;
   } catch (err) {
+    if (err?.message === "Signing cancelled") throw err;
     console.error("Transaction failed:", err);
 
     // ✅ Handle duplicate tx gracefully

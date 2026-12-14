@@ -1,3 +1,5 @@
+import TransactionConfirmModal from "../wallet/TransactionConfirmModal";
+import { useTransactionSigner } from "../wallet/useTransactionSigner";
 import React, { useState, useEffect, useMemo } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -12,7 +14,7 @@ import { confirmTransactionOnAllRpcs } from "../utils/confirmWithFallback";
 const { PROGRAM_ID, getWorkingRpcUrl, getExplorerTxUrl } = getConstants();
 
 const CommitReveal = ({ question, onClose, refreshQuestions }) => {
-    const { publicKey, signTransaction, signAllTransactions } = useWallet();
+    const { publicKey, signTransaction, signAllTransactions, wallet: connectedWallet } = useWallet();
     const [selectedOption, setSelectedOption] = useState("1");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
@@ -21,6 +23,7 @@ const CommitReveal = ({ question, onClose, refreshQuestions }) => {
     const [canReveal, setCanReveal] = useState(false);
     const [blockedReveal, setBlockedReveal] = useState(false);
     const [connection, setConnection] = useState(null);
+    const signer = useTransactionSigner({ connection, publicKey, signTransaction });
     const { truthNetworkIDL } = getIdls();
     const wallet = { publicKey, signTransaction, signAllTransactions };
 
@@ -135,12 +138,8 @@ const CommitReveal = ({ question, onClose, refreshQuestions }) => {
             .transaction();
       
           // Add blockhash + fee payer
-          tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-          tx.feePayer = publicKey;
-      
-          // Sign & send
-          const signedTx = await signTransaction(tx);
-          sig = await connection.sendRawTransaction(signedTx.serialize());
+          const raw = await signer.prepare(tx, "Commit Vote");
+          sig = await connection.sendRawTransaction(raw);
       
           // Confirm
           const confirmed = await confirmTransactionOnAllRpcs(sig);
@@ -181,6 +180,7 @@ const CommitReveal = ({ question, onClose, refreshQuestions }) => {
           setCanReveal(true);
           if (refreshQuestions) refreshQuestions();
         } catch (e) {
+          if (e?.message === "Signing cancelled") return;
           console.error("Commit error:", e);
         
           // Map of known error strings → friendly messages
@@ -246,12 +246,8 @@ const CommitReveal = ({ question, onClose, refreshQuestions }) => {
             .transaction();
       
           // Add blockhash + fee payer
-          tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-          tx.feePayer = publicKey;
-      
-          // Sign & send
-          const signedTx = await signTransaction(tx);
-          sig = await connection.sendRawTransaction(signedTx.serialize());
+          const raw = await signer.prepare(tx, "Reveal Vote");
+          sig = await connection.sendRawTransaction(raw);
       
           // Confirm
           const confirmed = await confirmTransactionOnAllRpcs(sig);
@@ -290,6 +286,7 @@ const CommitReveal = ({ question, onClose, refreshQuestions }) => {
       
           setCanReveal(false);
         } catch (e) {
+          if (e?.message === "Signing cancelled") return;
           console.error("Reveal error:", e);
         
           // Map of known errors → friendly messages
@@ -349,6 +346,13 @@ const CommitReveal = ({ question, onClose, refreshQuestions }) => {
 
     return (
         <div className="modal bg-white p-6 rounded-lg shadow max-w-md mx-auto">
+            {signer.request && <TransactionConfirmModal
+                request={signer.request}
+                walletName={connectedWallet?.adapter?.name}
+                onAccept={signer.accept}
+                onRefresh={signer.refresh}
+                onCancel={signer.cancel}
+            />}
             <p className="text-lg font-semibold mb-4">{isCommitTimeOver ? "Reveal Vote" : "Commit Vote"}</p>
 
             {!isCommitTimeOver && (

@@ -1,3 +1,5 @@
+import TransactionConfirmModal from "../wallet/TransactionConfirmModal";
+import { useTransactionSigner } from "../wallet/useTransactionSigner";
 import { useEffect, useState, useMemo } from "react";
 import { Program, AnchorProvider, web3 } from "@coral-xyz/anchor";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -20,6 +22,7 @@ const VoterDashboard = () => {
     const [totalCorrectVotes, setTotalCorrectVotes] = useState(0);
     const [voterReputation, setVoterReputation] = useState(0);
     const [connection, setConnection] = useState(null);
+    const signer = useTransactionSigner({ connection, publicKey, signTransaction });
     const [nominateModalOpen, setNominateModalOpen] = useState(false);
     const [nomineeInput, setNomineeInput] = useState("");
     const [userRecord, setUserRecord] = useState(null);
@@ -272,11 +275,9 @@ const VoterDashboard = () => {
             })
             .transaction();
       
-          tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-          tx.feePayer = publicKey;
       
-          const signedTx = await signTransaction(tx);
-          const sig = await connection.sendRawTransaction(signedTx.serialize());
+          const raw = await signer.prepare(tx, "Nominate Invitee");
+          const sig = await connection.sendRawTransaction(raw);
           const confirmed = await confirmTransactionOnAllRpcs(sig);
       
           if (confirmed) {
@@ -317,6 +318,7 @@ const VoterDashboard = () => {
           setNominateModalOpen(false);
           setNomineeInput("");
         } catch (error) {
+          if (error?.message === "Signing cancelled") return;
           console.error("Nominate error:", error);
         
           // Map of known error substrings → friendly messages
@@ -388,11 +390,9 @@ const VoterDashboard = () => {
             })
             .transaction();
       
-          tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-          tx.feePayer = publicKey;
       
-          const signedTx = await signTransaction(tx);
-          const sig = await connection.sendRawTransaction(signedTx.serialize());
+          const raw = await signer.prepare(tx, "Delete Invite");
+          const sig = await connection.sendRawTransaction(raw);
           const confirmed = await confirmTransactionOnAllRpcs(sig);
       
           if (confirmed) {
@@ -429,6 +429,7 @@ const VoterDashboard = () => {
       
           fetchMyInvites(); // Refresh after success
         } catch (err) {
+          if (err?.message === "Signing cancelled") return;
           console.error("Delete invite failed:", err);
         
           // Map of known errors → human-readable
@@ -559,6 +560,13 @@ const VoterDashboard = () => {
 
     return (
       <>
+        {signer.request && <TransactionConfirmModal
+            request={signer.request}
+            walletName={wallet?.adapter?.name}
+            onAccept={signer.accept}
+            onRefresh={signer.refresh}
+            onCancel={signer.cancel}
+        />}
         <div className="container mx-auto px-6 py-6">
             <h2 className="text-2xl font-semibold mb-4 text-center border-b border-gray-300 pb-2">
                 Truth Provider Dashboard
