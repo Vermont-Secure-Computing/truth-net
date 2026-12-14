@@ -5,6 +5,29 @@ import { Buffer } from "buffer";
 // Maximum additional priority fee: 0.0001 SOL
 const MAX_PRIORITY_FEE_LAMPORTS = 100_000n;
 const MAX_COMPUTE_UNITS = 1_400_000;
+const LIGHTHOUSE_PROGRAM_ID = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
+
+function isLighthouse(ix) {
+  return ix.programId.toBase58() === LIGHTHOUSE_PROGRAM_ID;
+}
+
+// Restricted to the observed Solflare assertion layout; not a general decoder.
+function validateLighthouseInstruction(ix, original) {
+  if (ix.keys.length !== 1) {
+    throw new Error("Unexpected Lighthouse accounts");
+  }
+  const account = ix.keys[0];
+  if (!account.pubkey.equals(original.feePayer) ||
+      !account.isSigner || !account.isWritable) {
+    throw new Error("Unauthorized Lighthouse account or permissions");
+  }
+  const data = Buffer.from(ix.data);
+  if (data.length !== 26 ||
+      data.subarray(0, 4).toString("hex") !== "06050300" ||
+      data.subarray(12).toString("hex") !== "0403000001000000000000000000") {
+    throw new Error("Unsupported Lighthouse assertion");
+  }
+}
 
 function isComputeBudget(ix) {
   return ix.programId.equals(ComputeBudgetProgram.programId);
@@ -48,16 +71,24 @@ function validateWalletTransaction(original, signed) {
 
   const budgetInstructions = [];
   const applicationInstructions = [];
+  const lighthouseInstructions = [];
 
   for (const ix of signed.instructions) {
     if (isComputeBudget(ix)) {
       budgetInstructions.push(ix);
+    } else if (isLighthouse(ix)) {
+      validateLighthouseInstruction(ix, original);
+      if (applicationInstructions.length !== original.instructions.length) {
+        throw new Error("Unexpected Lighthouse instruction position");
+      }
+      lighthouseInstructions.push(ix);
     } else {
       applicationInstructions.push(ix);
     }
   }
-
-  // Original application instructions must remain unchanged.
+  if (lighthouseInstructions.length > 1) {
+    throw new Error("Unexpected multiple Lighthouse instructions");
+  }
   if (original.instructions.length !== applicationInstructions.length) {
     throw new Error("Wallet changed the transaction instructions");
   }
@@ -100,10 +131,17 @@ function validateWalletTransaction(original, signed) {
     }
   }
 
+  const allowedAdditionalAccounts = new Set([
+    ComputeBudgetProgram.programId.toBase58(),
+  ]);
+  if (lighthouseInstructions.length > 0) {
+    allowedAdditionalAccounts.add(LIGHTHOUSE_PROGRAM_ID);
+  }
+
   for (const [address, permissions] of signedAccounts) {
     if (!originalAccounts.has(address)) {
       if (
-        address !== ComputeBudgetProgram.programId.toBase58() ||
+        !allowedAdditionalAccounts.has(address) ||
         permissions.signer ||
         permissions.writable
       ) {
@@ -165,7 +203,8 @@ function validateWalletTransaction(original, signed) {
   }
 
   console.info("Wallet transaction validated", {
-    additionalInstructions: budgetInstructions.length,
+    additionalInstructions: budgetInstructions.length + lighthouseInstructions.length,
+    lighthouseInstructions: lighthouseInstructions.length,
     computeUnitLimit,
     computeUnitPrice: price.toString(),
     priorityFeeLamports: priorityFee.toString(),
